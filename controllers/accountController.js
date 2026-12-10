@@ -2,8 +2,7 @@ const { User } = require('../models');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { sendMail } = require('../config/mailer');
-const fs = require('fs');
-const path = require('path');
+const ImageCleanupService = require('../services/ImageCleanupService');
 
 async function getSettingsContext(req, user = null) {
     const currentUser = user || await User.findByPk(req.user.id);
@@ -49,24 +48,25 @@ exports.uploadProfilePicture = async (req, res) => {
       }
 
       const user = await User.findByPk(req.user.id);
-      
-      // Delete old profile picture if exists
-      if (user.profilePicture) {
-          const oldPath = path.join(__dirname, '../public', user.profilePicture);
-          if (fs.existsSync(oldPath)) {
-              fs.unlinkSync(oldPath);
-          }
-      }
+      const oldProfilePicture = user.profilePicture;
 
       // Save new path relative to public folder
       user.profilePicture = '/uploads/profiles/' + req.file.filename;
       await user.save();
+
+      // Delete old profile picture only if no longer used anywhere on the site
+      if (oldProfilePicture && oldProfilePicture !== user.profilePicture) {
+          await ImageCleanupService.deleteImagesIfUnused(oldProfilePicture);
+      }
       
       const context = await getSettingsContext(req, user);
       res.render('account/settings', { ...context, success: 'Profielfoto bijgewerkt.' });
 
   } catch (err) {
       console.error(err);
+      if (req.file) {
+          await ImageCleanupService.deleteImagesIfUnused('/uploads/profiles/' + req.file.filename);
+      }
       const context = await getSettingsContext(req);
       res.render('account/settings', { ...context, error: 'Kon profielfoto niet uploaden.' });
   }
@@ -77,12 +77,10 @@ exports.deleteProfilePicture = async (req, res) => {
         const user = await User.findByPk(req.user.id);
         
         if (user.profilePicture) {
-            const oldPath = path.join(__dirname, '../public', user.profilePicture);
-            if (fs.existsSync(oldPath)) {
-                fs.unlinkSync(oldPath);
-            }
+            const oldProfilePicture = user.profilePicture;
             user.profilePicture = null;
             await user.save();
+            await ImageCleanupService.deleteImagesIfUnused(oldProfilePicture);
         }
 
         const context = await getSettingsContext(req, user);

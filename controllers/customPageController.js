@@ -1,5 +1,6 @@
 const { CustomPage, User } = require('../models');
 const CustomPageService = require('../services/CustomPageService');
+const ImageCleanupService = require('../services/ImageCleanupService');
 
 exports.getCustomPages = async (req, res) => {
     res.redirect('/admin/pages');
@@ -38,6 +39,9 @@ exports.postCreatePage = async (req, res) => {
         res.redirect('/admin/pages?success=Pagina aangemaakt');
     } catch (error) {
         console.error('Error creating custom page:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused('/uploads/' + req.file.filename);
+        }
         res.redirect('/admin/pages?error=Kon pagina niet aanmaken');
     }
 };
@@ -58,8 +62,14 @@ exports.postEditPage = async (req, res) => {
     try {
         const { title, status, content, bannerEnabled, showInNavbar, isLinkOnly } = req.body;
         const page = await CustomPage.findByPk(req.params.id);
-        if (!page) return res.redirect('/admin/pages?error=Pagina niet gevonden');
+        if (!page) {
+            if (req.file) {
+                await ImageCleanupService.deleteImagesIfUnused('/uploads/' + req.file.filename);
+            }
+            return res.redirect('/admin/pages?error=Pagina niet gevonden');
+        }
 
+        const oldSources = [page.bannerImage, page.content];
         const parsedContent = typeof content === 'string' ? JSON.parse(content) : content;
 
         const updateData = {
@@ -77,10 +87,14 @@ exports.postEditPage = async (req, res) => {
 
         await page.update(updateData);
         await CustomPageService.reload();
+        await ImageCleanupService.cleanupRemovedImages(oldSources, [page.bannerImage, page.content]);
 
         res.redirect('/admin/pages?success=Pagina bijgewerkt');
     } catch (error) {
         console.error('Error updating custom page:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused('/uploads/' + req.file.filename);
+        }
         res.redirect('/admin/pages?error=Kon pagina niet bijwerken');
     }
 };
@@ -90,8 +104,10 @@ exports.deletePage = async (req, res) => {
         const page = await CustomPage.findByPk(req.params.id);
         if (!page) return res.redirect('/admin/pages?error=Pagina niet gevonden');
         
+        const oldSources = [page.bannerImage, page.content];
         await page.destroy();
         await CustomPageService.reload();
+        await ImageCleanupService.deleteImagesIfUnused(oldSources);
         res.redirect('/admin/pages?success=Pagina verwijderd');
     } catch (error) {
         console.error('Error deleting custom page:', error);

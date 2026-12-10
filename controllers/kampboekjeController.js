@@ -1,6 +1,7 @@
 const { KampboekjeEntry, User } = require('../models');
 const { Op } = require('sequelize');
 const sanitizeHtml = require('sanitize-html');
+const ImageCleanupService = require('../services/ImageCleanupService');
 
 const sanitizeOptions = {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat([ 'img', 'iframe', 'h1', 'h2', 'h3', 'h4', 'span', 'u', 's', 'div' ]),
@@ -158,6 +159,9 @@ exports.createEntry = async (req, res) => {
         const hasAttachedImages = images.length > 0;
 
         if (!textOnly && !hasInlineImage && !hasAttachedImages) {
+            if (req.files && req.files.length > 0) {
+                await ImageCleanupService.deleteImagesIfUnused(req.files.map(file => '/feed_uploads/' + file.filename));
+            }
             return res.redirect('/kampboekje?error=Voeg een verhaal of ten minste één foto toe.');
         }
 
@@ -182,20 +186,33 @@ exports.createEntry = async (req, res) => {
         res.redirect('/kampboekje?success=Entry toegevoegd aan het Kampboekje!');
     } catch (error) {
         console.error('Kampboekje createEntry Error:', error);
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(file => '/feed_uploads/' + file.filename));
+        }
         res.redirect('/kampboekje?error=Kon entry niet toevoegen.');
     }
 };
 
 exports.updateEntry = async (req, res) => {
+    const cleanupUploadedFiles = async () => {
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(file => '/feed_uploads/' + file.filename));
+        }
+    };
+
     try {
         const entry = await KampboekjeEntry.findByPk(req.params.id);
         if (!entry) {
+            await cleanupUploadedFiles();
             return res.redirect('/kampboekje?error=Entry niet gevonden.');
         }
 
         if (entry.authorId !== req.user.id && req.user.role !== 'admin') {
+            await cleanupUploadedFiles();
             return res.redirect('/kampboekje?error=Geen toestemming.');
         }
+
+        const oldSources = [entry.content, entry.images];
 
         let { title, content, campName, dayDate, category, keepExistingImages } = req.body;
 
@@ -228,6 +245,7 @@ exports.updateEntry = async (req, res) => {
         const hasAttachedImages = currentImages.length > 0;
 
         if (!textOnly && !hasInlineImage && !hasAttachedImages) {
+            await cleanupUploadedFiles();
             return res.redirect('/kampboekje?error=Voeg een verhaal of ten minste één foto toe.');
         }
 
@@ -244,9 +262,12 @@ exports.updateEntry = async (req, res) => {
             images: currentImages
         });
 
+        await ImageCleanupService.cleanupRemovedImages(oldSources, [entry.content, entry.images]);
+
         res.redirect('/kampboekje?success=Entry bijgewerkt!');
     } catch (error) {
         console.error('Kampboekje updateEntry Error:', error);
+        await cleanupUploadedFiles();
         res.redirect('/kampboekje?error=Kon entry niet bijwerken.');
     }
 };
@@ -262,7 +283,9 @@ exports.deleteEntry = async (req, res) => {
             return res.redirect('/kampboekje?error=Geen toestemming.');
         }
 
+        const oldSources = [entry.content, entry.images];
         await entry.destroy();
+        await ImageCleanupService.deleteImagesIfUnused(oldSources);
         res.redirect('/kampboekje?success=Entry verwijderd.');
     } catch (error) {
         console.error('Kampboekje deleteEntry Error:', error);

@@ -1,9 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const { execSync, exec } = require('child_process');
-const { sequelize, User, CalendarAccess } = require('../models');
+const { sequelize, User, CalendarAccess, Post, Game, KampboekjeEntry } = require('../models');
 const { Op } = require('sequelize');
 const NotificationService = require('../services/NotificationService');
+const ImageCleanupService = require('../services/ImageCleanupService');
 
 const PUBLIC_PATH = path.join(__dirname, '..', 'public');
 
@@ -284,7 +285,9 @@ exports.updateTableRecord = async (req, res) => {
             return res.status(404).json({ error: 'Record not found' });
         }
         
+        const oldPaths = ImageCleanupService.extractImagePaths(record.toJSON());
         await record.update(updates);
+        await ImageCleanupService.cleanupRemovedImages(oldPaths, record.toJSON());
         res.json({ success: true, message: 'Record succesvol bijgewerkt' });
     } catch (error) {
         console.error('Update record error:', error);
@@ -301,7 +304,27 @@ exports.deleteTableRecord = async (req, res) => {
             return res.status(404).json({ error: 'Table not found' });
         }
         
-        await model.destroy({ where: { id } });
+        const record = await model.findByPk(id);
+        if (record) {
+            const candidatePaths = [ImageCleanupService.extractImagePaths(record.toJSON())];
+            if (model.name === 'User') {
+                const [userPosts, userGames, userKampboekje] = await Promise.all([
+                    Post.findAll({ where: { authorId: record.id }, attributes: ['content', 'attachments'], raw: true }),
+                    Game.findAll({ where: { authorId: record.id }, attributes: ['description', 'howItWorks', 'supplies', 'attachments'], raw: true }),
+                    KampboekjeEntry.findAll({ where: { authorId: record.id }, attributes: ['content', 'images'], raw: true })
+                ]);
+                candidatePaths.push(userPosts, userGames, userKampboekje);
+            } else if (model.name === 'FeedGroup') {
+                const groupPosts = await Post.findAll({
+                    where: { groupId: record.id },
+                    attributes: ['content', 'attachments'],
+                    raw: true
+                });
+                candidatePaths.push(groupPosts);
+            }
+            await record.destroy();
+            await ImageCleanupService.deleteImagesIfUnused(candidatePaths);
+        }
         res.json({ success: true, message: 'Record succesvol verwijderd' });
     } catch (error) {
         console.error('Delete record error:', error);

@@ -3,6 +3,7 @@ const ExcelJS = require('exceljs');
 const PDFDocument = require('pdfkit');
 const { Op } = require('sequelize');
 const { sendMail } = require('../config/mailer');
+const ImageCleanupService = require('../services/ImageCleanupService');
 
 function sanitizeFormFields(fields) {
     if (!Array.isArray(fields)) return [];
@@ -70,6 +71,9 @@ exports.postCreateForm = async (req, res) => {
         res.redirect('/admin/forms?success=Formulier aangemaakt');
     } catch (error) {
         console.error('Error creating form:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused('/uploads/' + req.file.filename);
+        }
         res.redirect('/admin/forms?error=Kon formulier niet aanmaken');
     }
 };
@@ -90,8 +94,14 @@ exports.postEditForm = async (req, res) => {
     try {
         const { title, description, status, fields, sendEmailOverview, emailFieldId, bannerEnabled } = req.body;
         const form = await Form.findByPk(req.params.id);
-        if (!form) return res.redirect('/admin/forms?error=Formulier niet gevonden');
+        if (!form) {
+            if (req.file) {
+                await ImageCleanupService.deleteImagesIfUnused('/uploads/' + req.file.filename);
+            }
+            return res.redirect('/admin/forms?error=Formulier niet gevonden');
+        }
 
+        const oldSources = [form.bannerImage, form.description, form.fields];
         const parsedFields = sanitizeFormFields(typeof fields === 'string' ? JSON.parse(fields) : fields);
 
         const updateData = {
@@ -109,10 +119,14 @@ exports.postEditForm = async (req, res) => {
         }
 
         await form.update(updateData);
+        await ImageCleanupService.cleanupRemovedImages(oldSources, [form.bannerImage, form.description, form.fields]);
 
         res.redirect('/admin/forms?success=Formulier bijgewerkt');
     } catch (error) {
         console.error('Error updating form:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused('/uploads/' + req.file.filename);
+        }
         res.redirect('/admin/forms?error=Kon formulier niet bijwerken');
     }
 };
@@ -121,7 +135,9 @@ exports.postDeleteForm = async (req, res) => {
     try {
         const form = await Form.findByPk(req.params.id);
         if (form) {
+            const oldSources = [form.bannerImage, form.description, form.fields];
             await form.destroy();
+            await ImageCleanupService.deleteImagesIfUnused(oldSources);
         }
         res.redirect('/admin/forms?success=Formulier verwijderd');
     } catch (error) {

@@ -1,4 +1,4 @@
-const { PageContent, Leader, Event, Registration, User, Post, Comment, PostResponse, FeedGroup, UserGroupAccess, SystemState, CustomPage, sequelize } = require('../models');
+const { PageContent, Leader, Event, Registration, User, Post, Comment, PostResponse, FeedGroup, UserGroupAccess, SystemState, CustomPage, Game, KampboekjeEntry, sequelize } = require('../models');
 const ExcelJS = require('exceljs');
 const PDFDocument = require('pdfkit');
 const { exec } = require('child_process');
@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const NotificationService = require('../services/NotificationService');
 const PeriodService = require('../services/PeriodService');
 const PhoneService = require('../services/PhoneService');
+const ImageCleanupService = require('../services/ImageCleanupService');
 const { sendMail } = require('../config/mailer');
 
 const SettingsService = require('../services/SettingsService');
@@ -217,6 +218,9 @@ exports.getEditPage = async (req, res) => {
 
 exports.postEditPage = async (req, res) => {
     const slug = req.params.page;
+
+    const existingRows = await PageContent.findAll({ where: { slug } });
+    const oldImagePaths = ImageCleanupService.extractImagePaths(existingRows.map(r => r.content));
     
     // Gather all uploaded files (from upload.any() or upload.single())
     const uploadedFiles = [];
@@ -242,10 +246,12 @@ exports.postEditPage = async (req, res) => {
         }
 
         // If field is an image URL fallback (e.g. any key ending with _url)
-        if (key.endsWith('_url') && contentVal) {
+        if (key.endsWith('_url')) {
             const targetKey = key.replace(/_url$/, '');
-            // Only use if no actual file was uploaded for this targetKey
-            if (!fileKeys.has(targetKey)) {
+            // Skip overwriting target or *_url when a new file was uploaded for targetKey
+            if (fileKeys.has(targetKey)) continue;
+
+            if (contentVal) {
                 const existingTarget = await PageContent.findOne({ where: { slug, section_key: targetKey }, order: [['id', 'DESC']] });
                 if (existingTarget) {
                     existingTarget.content = contentVal;
@@ -268,14 +274,24 @@ exports.postEditPage = async (req, res) => {
     // Handle Image Uploads
     for (const file of uploadedFiles) {
         const imageKey = (file.fieldname === 'image') ? (req.body.image_key || 'hero_image') : file.fieldname;
+        const newImageUrl = `/uploads/${file.filename}`;
         const existingImage = await PageContent.findOne({ where: { slug, section_key: imageKey }, order: [['id', 'DESC']] });
         if (existingImage) {
-            existingImage.content = `/uploads/${file.filename}`;
+            existingImage.content = newImageUrl;
             await existingImage.save();
         } else {
-            await PageContent.create({ slug, section_key: imageKey, content: `/uploads/${file.filename}` });
+            await PageContent.create({ slug, section_key: imageKey, content: newImageUrl });
+        }
+
+        const existingUrlRow = await PageContent.findOne({ where: { slug, section_key: `${imageKey}_url` }, order: [['id', 'DESC']] });
+        if (existingUrlRow) {
+            existingUrlRow.content = newImageUrl;
+            await existingUrlRow.save();
         }
     }
+
+    const updatedRows = await PageContent.findAll({ where: { slug } });
+    await ImageCleanupService.cleanupRemovedImages(oldImagePaths, updatedRows.map(r => r.content));
     
     if (req.xhr || (req.headers.accept && req.headers.accept.includes('application/json')) || req.body._ajax === '1' || req.query.ajax === '1') {
         return res.json({ success: true, message: 'Pagina succesvol bijgewerkt!' });
@@ -384,6 +400,9 @@ exports.postLeader = async (req, res) => {
         res.redirect('/admin/leaders?success=' + encodeURIComponent(`Leiding "${name}" succesvol toegevoegd!`));
     } catch (error) {
         console.error('Error creating leader:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused(`/uploads/${req.file.filename}`);
+        }
         res.redirect('/admin/leaders?error=Kon leiding niet aanmaken');
     }
 };
@@ -401,33 +420,51 @@ exports.updateLeader = async (req, res) => {
         const { name, group, years_active, study, extra_info, birth_date, phone_number } = req.body;
         const is_head_leader = req.body.is_head_leader === 'on' || req.body.is_head_leader === 'true' || req.body.is_head_leader === true;
         const leader = await Leader.findByPk(req.params.id);
-        if (leader) {
-            let image = leader.image;
+        if (!leader) {
             if (req.file) {
-                image = `/uploads/${req.file.filename}`;
+                await ImageCleanupService.deleteImagesIfUnused(`/uploads/${req.file.filename}`);
             }
-            await leader.update({
-                name,
-                group,
-                years_active: years_active || 1,
-                study,
-                extra_info,
-                image,
-                birth_date: birth_date || null,
-                is_head_leader,
-                phone_number: phone_number || null
-            });
+            return res.redirect('/admin/leaders?error=Leiding niet gevonden');
+        }
+        const oldImage = leader.image;
+        let image = leader.image;
+        if (req.file) {
+            image = `/uploads/${req.file.filename}`;
+        }
+        await leader.update({
+            name,
+            group,
+            years_active: years_active || 1,
+            study,
+            extra_info,
+            image,
+            birth_date: birth_date || null,
+            is_head_leader,
+            phone_number: phone_number || null
+        });
+        if (req.file && oldImage && oldImage !== image) {
+            await ImageCleanupService.deleteImagesIfUnused(oldImage);
         }
         res.redirect('/admin/leaders?success=' + encodeURIComponent(`Gegevens van "${name || 'leiding'}" bijgewerkt!`));
     } catch (error) {
         console.error('Error updating leader:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused(`/uploads/${req.file.filename}`);
+        }
         res.redirect('/admin/leaders?error=Kon leiding niet bijwerken');
     }
 };
 
 exports.deleteLeader = async (req, res) => {
     try {
-        await Leader.destroy({ where: { id: req.params.id } });
+        const leader = await Leader.findByPk(req.params.id);
+        if (leader) {
+            const oldImage = leader.image;
+            await leader.destroy();
+            if (oldImage) {
+                await ImageCleanupService.deleteImagesIfUnused(oldImage);
+            }
+        }
         res.redirect('/admin/leaders?success=' + encodeURIComponent('Leiding verwijderd.'));
     } catch (error) {
         console.error('Error deleting leader:', error);
@@ -588,6 +625,9 @@ exports.postEvent = async (req, res) => {
         res.redirect(getSafeEventRedirect(req, 'Activiteit succesvol toegevoegd!'));
     } catch (error) {
         console.error('Error creating event:', error);
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/uploads/${f.filename}`));
+        }
         res.redirect(getSafeEventRedirect(req, 'Kon evenement niet aanmaken', true));
     }
 };
@@ -601,37 +641,49 @@ exports.updateEvent = async (req, res) => {
         const finalEndTime = endTime && endTime.trim() !== '' ? endTime : null;
         
         const event = await Event.findByPk(req.params.id);
-        if (event) {
-            let attachments = [];
-            if (existingAttachments) {
-                attachments = Array.isArray(existingAttachments) 
-                    ? existingAttachments.map(a => JSON.parse(a))
-                    : [JSON.parse(existingAttachments)];
-            }
-
+        if (!event) {
             if (req.files && req.files.length > 0) {
-                const newAttachments = req.files.map(f => ({
-                    name: f.originalname,
-                    path: `/uploads/${f.filename}`
-                }));
-                attachments = [...attachments, ...newAttachments];
+                await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/uploads/${f.filename}`));
             }
-
-            await event.update({ 
-                title, 
-                date, 
-                endDate: finalEndDate, 
-                startTime: finalStartTime, 
-                endTime: finalEndTime, 
-                description, 
-                isPrivate,
-                showOnPublicPage,
-                attachments: JSON.stringify(attachments)
-            });
+            return res.redirect(getSafeEventRedirect(req, 'Activiteit niet gevonden', true));
         }
+
+        const oldSources = [event.description, event.attachments];
+        let attachments = [];
+        if (existingAttachments) {
+            attachments = Array.isArray(existingAttachments) 
+                ? existingAttachments.map(a => JSON.parse(a))
+                : [JSON.parse(existingAttachments)];
+        }
+
+        if (req.files && req.files.length > 0) {
+            const newAttachments = req.files.map(f => ({
+                name: f.originalname,
+                path: `/uploads/${f.filename}`
+            }));
+            attachments = [...attachments, ...newAttachments];
+        }
+
+        await event.update({ 
+            title, 
+            date, 
+            endDate: finalEndDate, 
+            startTime: finalStartTime, 
+            endTime: finalEndTime, 
+            description, 
+            isPrivate,
+            showOnPublicPage,
+            attachments: JSON.stringify(attachments)
+        });
+
+        await ImageCleanupService.cleanupRemovedImages(oldSources, [event.description, event.attachments]);
+
         res.redirect(getSafeEventRedirect(req, 'Activiteit succesvol bijgewerkt!'));
     } catch (error) {
         console.error('Error updating event:', error);
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/uploads/${f.filename}`));
+        }
         res.redirect(getSafeEventRedirect(req, 'Kon evenement niet bijwerken', true));
     }
 };
@@ -665,7 +717,12 @@ exports.toggleEventPublic = async (req, res) => {
 
 exports.deleteEvent = async (req, res) => {
     try {
-        await Event.destroy({ where: { id: req.params.id } });
+        const event = await Event.findByPk(req.params.id);
+        if (event) {
+            const oldSources = [event.description, event.attachments];
+            await event.destroy();
+            await ImageCleanupService.deleteImagesIfUnused(oldSources);
+        }
         if (req.xhr || (req.headers.accept && req.headers.accept.includes('application/json'))) {
             return res.json({ success: true });
         }
@@ -1328,7 +1385,14 @@ exports.deleteUser = async (req, res) => {
         const targetId = parseInt(req.params.id);
         const user = await User.findByPk(targetId);
         if (user) {
+            const [userPosts, userGames, userKampboekje] = await Promise.all([
+                Post.findAll({ where: { authorId: user.id }, attributes: ['content', 'attachments'], raw: true }),
+                Game.findAll({ where: { authorId: user.id }, attributes: ['description', 'howItWorks', 'supplies', 'attachments'], raw: true }),
+                KampboekjeEntry.findAll({ where: { authorId: user.id }, attributes: ['content', 'images'], raw: true })
+            ]);
+            const candidatePaths = [user.profilePicture, userPosts, userGames, userKampboekje];
             await user.destroy();
+            await ImageCleanupService.deleteImagesIfUnused(candidatePaths);
         }
         res.redirect('/admin/users?success=' + encodeURIComponent('Gebruiker verwijderd.'));
     } catch (error) {
@@ -1477,7 +1541,14 @@ exports.deleteFeedGroup = async (req, res) => {
     try {
         const group = await FeedGroup.findByPk(req.params.id);
         if (group) {
+            const groupPosts = await Post.findAll({
+                where: { groupId: group.id },
+                attributes: ['content', 'attachments'],
+                raw: true
+            });
+            const candidatePaths = [group.bannerImage, group.description, groupPosts];
             await group.destroy();
+            await ImageCleanupService.deleteImagesIfUnused(candidatePaths);
         }
         res.redirect('/admin/feedgroups');
     } catch (error) {

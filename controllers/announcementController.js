@@ -1,6 +1,7 @@
 const { Announcement, User, SurveyResponse } = require('../models');
 const { Op } = require('sequelize');
 const NotificationService = require('../services/NotificationService');
+const ImageCleanupService = require('../services/ImageCleanupService');
 const sanitizeHtml = require('sanitize-html');
 const ExcelJS = require('exceljs');
 
@@ -138,11 +139,13 @@ exports.postAnnouncement = async (req, res) => {
 
         let announcement;
         let isUpdate = false;
+        let oldContent = null;
 
         if (id) {
             announcement = await Announcement.findByPk(id);
             if (announcement) {
                 isUpdate = true;
+                oldContent = announcement.content;
                 announcement.title = title.trim();
                 announcement.content = cleanContent;
                 announcement.target = targetArray;
@@ -156,6 +159,7 @@ exports.postAnnouncement = async (req, res) => {
                     announcement.isActive = true;
                 }
                 await announcement.save();
+                await ImageCleanupService.cleanupRemovedImages(oldContent, announcement.content);
             }
         }
 
@@ -309,7 +313,9 @@ exports.deleteAnnouncement = async (req, res) => {
         const announcement = await Announcement.findByPk(req.params.id);
         if (!announcement) return res.status(404).json({ success: false, error: 'Aankondiging niet gevonden' });
 
+        const oldContent = announcement.content;
         await announcement.destroy();
+        await ImageCleanupService.deleteImagesIfUnused(oldContent);
         return res.json({ success: true });
     } catch (error) {
         console.error('Error deleting announcement:', error);

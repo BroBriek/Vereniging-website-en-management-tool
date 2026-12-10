@@ -1,5 +1,6 @@
 const { Post, User, Comment, Like, FeedGroup, Leader, Announcement, SurveyResponse, PostResponse } = require('../models');
 const NotificationService = require('../services/NotificationService');
+const ImageCleanupService = require('../services/ImageCleanupService');
 const { Op } = require('sequelize');
 const sanitizeHtml = require('sanitize-html');
 
@@ -340,6 +341,9 @@ exports.postCreatePost = async (req, res) => {
         const targetGroup = await FeedGroup.findByPk(groupId);
 
         if (!targetGroup || !targetGroup.isTetterhoekje) {
+            if (req.files && req.files.length > 0) {
+                await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/feed_uploads/${f.filename}`));
+            }
             return res.status(403).send('Ongeldige groep voor Tetterhoekje');
         }
 
@@ -373,6 +377,9 @@ exports.postCreatePost = async (req, res) => {
         }
 
         if (!content && attachments.length === 0 && !poll) {
+            if (req.files && req.files.length > 0) {
+                await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/feed_uploads/${f.filename}`));
+            }
             return res.redirect('/tetterhoekje?error=Bericht mag niet leeg zijn');
         }
 
@@ -424,6 +431,9 @@ exports.postCreatePost = async (req, res) => {
         res.redirect('/tetterhoekje' + (targetGroup ? '/group/' + targetGroup.slug : ''));
     } catch (error) {
         console.error('Tetterhoekje Post Error:', error);
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/feed_uploads/${f.filename}`));
+        }
         res.redirect('/tetterhoekje?error=Kon bericht niet plaatsen');
     }
 };
@@ -432,6 +442,9 @@ exports.postCreateEvent = async (req, res) => {
     try {
         const { name, year, description, startDate, endDate } = req.body;
         if (!name) {
+            if (req.file) {
+                await ImageCleanupService.deleteImagesIfUnused(`/feed_uploads/${req.file.filename}`);
+            }
             return res.redirect('/tetterhoekje?error=Naam van het event is verplicht.');
         }
 
@@ -457,6 +470,9 @@ exports.postCreateEvent = async (req, res) => {
         res.redirect('/tetterhoekje/group/' + newEvent.slug);
     } catch (error) {
         console.error('Tetterhoekje Create Event Error:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused(`/feed_uploads/${req.file.filename}`);
+        }
         res.redirect('/tetterhoekje?error=Kon event niet aanmaken.');
     }
 };

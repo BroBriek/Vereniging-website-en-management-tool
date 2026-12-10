@@ -565,6 +565,8 @@ app.listen(PORT, () => {
     require('./services/RegistrationUpdateService').init();
     // Initialize GDPR Medical Info Cleanup
     require('./services/GdprCleanupService').init();
+    // Initialize Unused Image Cleanup
+    require('./services/ImageCleanupService').init();
     // Initialize Monthly Backup
     const backupService = new BackupService();
     backupService.scheduleMonthlyBackup();

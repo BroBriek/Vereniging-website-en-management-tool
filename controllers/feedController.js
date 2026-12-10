@@ -7,6 +7,7 @@ const http = require('http');
 const { Op } = require('sequelize');
 const NotificationService = require('../services/NotificationService');
 const SettingsService = require('../services/SettingsService');
+const ImageCleanupService = require('../services/ImageCleanupService');
 const sanitizeHtml = require('sanitize-html');
 
 const sanitizeRichText = (html) => {
@@ -556,6 +557,9 @@ exports.postCreatePost = async (req, res) => {
         if (poll && Array.isArray(poll)) {
             for (const p of poll) {
                 if (!p.options || p.options.length === 0) {
+                    if (req.files && req.files.length > 0) {
+                        await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/feed_uploads/${f.filename}`));
+                    }
                     return res.redirect('/feed?error=Elke poll moet minstens 1 optie hebben');
                 }
             }
@@ -575,7 +579,12 @@ exports.postCreatePost = async (req, res) => {
         if (groupId) {
             group = await FeedGroup.findByPk(groupId);
             const allowed = await ensureAccessToGroup(req.user, group);
-            if (!allowed) return res.redirect('/feed?error=Geen toegang');
+            if (!allowed) {
+                if (req.files && req.files.length > 0) {
+                    await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/feed_uploads/${f.filename}`));
+                }
+                return res.redirect('/feed?error=Geen toegang');
+            }
         }
 
         const newPost = await Post.create({ content: cleanContent, attachments, poll, form, authorId: req.user.id, groupId: group ? group.id : null });
@@ -667,6 +676,9 @@ exports.postCreatePost = async (req, res) => {
         res.redirect('/feed');
     } catch (error) {
         console.error('Create Post Error:', error);
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/feed_uploads/${f.filename}`));
+        }
         res.redirect('/feed?error=Kon post niet aanmaken');
     }
 };
@@ -1274,7 +1286,9 @@ exports.deletePost = async (req, res) => {
             return res.redirect(`${targetPrefix}?error=Geen rechten`);
         }
 
+        const oldSources = [post.content, post.attachments];
         await post.destroy();
+        await ImageCleanupService.deleteImagesIfUnused(oldSources);
         const redirectUrl = group ? `${targetPrefix}/group/${group.slug}` : targetPrefix;
         res.redirect(`${redirectUrl}?success=Post verwijderd`);
     } catch (error) {
@@ -1284,15 +1298,27 @@ exports.deletePost = async (req, res) => {
 };
 
 exports.updatePost = async (req, res) => {
+    const cleanupUploadedFiles = async () => {
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/feed_uploads/${f.filename}`));
+        }
+    };
+
     try {
         const { content, removed_attachments } = req.body;
         const cleanContent = sanitizeRichText(content);
         const post = await Post.findByPk(req.params.id);
-        if (!post) return res.redirect('/feed?error=Post niet gevonden');
+        if (!post) {
+            await cleanupUploadedFiles();
+            return res.redirect('/feed?error=Post niet gevonden');
+        }
 
         if (post.authorId !== req.user.id && req.user.role !== 'admin') {
+            await cleanupUploadedFiles();
             return res.redirect('/feed?error=Geen rechten');
         }
+
+        const oldSources = [post.content, post.attachments];
 
         // Handle Attachments
         let currentAttachments = post.attachments || [];
@@ -1356,12 +1382,14 @@ exports.updatePost = async (req, res) => {
         if (poll && Array.isArray(poll)) {
             for (const p of poll) {
                 if (!p.options || p.options.length === 0) {
+                    await cleanupUploadedFiles();
                     return res.redirect('/feed?error=Elke poll moet minstens 1 optie hebben');
                 }
             }
         }
 
         await post.update({ content: cleanContent, attachments: currentAttachments, poll });
+        await ImageCleanupService.cleanupRemovedImages(oldSources, [post.content, post.attachments]);
         
         let group = null;
         if (post.groupId) group = await FeedGroup.findByPk(post.groupId);
@@ -1371,6 +1399,7 @@ exports.updatePost = async (req, res) => {
         res.redirect(`${targetPrefix}?success=Post bijgewerkt`);
     } catch (error) {
         console.error('Update Post Error:', error);
+        await cleanupUploadedFiles();
         res.redirect('/feed?error=Kon post niet bijwerken');
     }
 };
@@ -1476,7 +1505,12 @@ exports.getGroupFiles = async (req, res) => {
 exports.postCreateEvent = async (req, res) => {
     try {
         const { name, description, eventDate, startDate, endDate, userIds, groupIds } = req.body;
-        if (!name) return res.status(400).send('Naam is verplicht');
+        if (!name) {
+            if (req.file) {
+                await ImageCleanupService.deleteImagesIfUnused(`/feed_uploads/${req.file.filename}`);
+            }
+            return res.status(400).send('Naam is verplicht');
+        }
 
         let bannerImage = null;
         if (req.file) {
@@ -1542,6 +1576,9 @@ exports.postCreateEvent = async (req, res) => {
         res.redirect(`/feed/group/${newEvent.slug}?success=Event aangemaakt`);
     } catch (error) {
         console.error('Create Event Error:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused(`/feed_uploads/${req.file.filename}`);
+        }
         res.status(500).send('Kon event niet aanmaken');
     }
 };
@@ -1550,12 +1587,21 @@ exports.postUpdateEvent = async (req, res) => {
     try {
         const { name, description, eventDate, startDate, endDate, userIds, groupIds } = req.body;
         const group = await FeedGroup.findByPk(req.params.id);
-        if (!group || !group.isEvent) return res.status(404).send('Event niet gevonden');
+        if (!group || !group.isEvent) {
+            if (req.file) {
+                await ImageCleanupService.deleteImagesIfUnused(`/feed_uploads/${req.file.filename}`);
+            }
+            return res.status(404).send('Event niet gevonden');
+        }
 
         if (group.creatorId !== req.user.id && req.user.role !== 'admin') {
+            if (req.file) {
+                await ImageCleanupService.deleteImagesIfUnused(`/feed_uploads/${req.file.filename}`);
+            }
             return res.status(403).send('Geen rechten');
         }
 
+        const oldBanner = group.bannerImage;
         const updateData = {
             name,
             description,
@@ -1565,15 +1611,14 @@ exports.postUpdateEvent = async (req, res) => {
         };
 
         if (req.file) {
-            // Delete old banner if it exists
-            if (group.bannerImage) {
-                const oldPath = path.join(__dirname, '..', 'public', group.bannerImage);
-                if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
-            }
             updateData.bannerImage = `/feed_uploads/${req.file.filename}`;
         }
 
         await group.update(updateData);
+
+        if (req.file && oldBanner && oldBanner !== updateData.bannerImage) {
+            await ImageCleanupService.deleteImagesIfUnused(oldBanner);
+        }
 
         // Sync Membership
         const targetUserIds = new Set();
@@ -1612,6 +1657,9 @@ exports.postUpdateEvent = async (req, res) => {
         res.redirect(`/feed/group/${group.slug}?success=Event bijgewerkt`);
     } catch (error) {
         console.error('Update Event Error:', error);
+        if (req.file) {
+            await ImageCleanupService.deleteImagesIfUnused(`/feed_uploads/${req.file.filename}`);
+        }
         res.status(500).send('Kon event niet bijwerken');
     }
 };
@@ -1625,13 +1673,15 @@ exports.postDeleteEvent = async (req, res) => {
             return res.status(403).send('Geen rechten');
         }
 
-        // Delete banner
-        if (group.bannerImage) {
-            const bannerPath = path.join(__dirname, '..', 'public', group.bannerImage);
-            if (fs.existsSync(bannerPath)) fs.unlinkSync(bannerPath);
-        }
+        const groupPosts = await Post.findAll({
+            where: { groupId: group.id },
+            attributes: ['content', 'attachments'],
+            raw: true
+        });
+        const oldSources = [group.bannerImage, group.description, groupPosts];
 
         await group.destroy();
+        await ImageCleanupService.deleteImagesIfUnused(oldSources);
         res.redirect('/feed?success=Event verwijderd');
     } catch (error) {
         console.error('Delete Event Error:', error);

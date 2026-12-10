@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 
 const SettingsService = require('../services/SettingsService');
+const ImageCleanupService = require('../services/ImageCleanupService');
 const sanitizeHtml = require('sanitize-html');
 
 const sanitizeRichText = (html) => {
@@ -141,6 +142,9 @@ exports.postAddGame = async (req, res) => {
         res.redirect('/games?success=Spel toegevoegd');
     } catch (error) {
         console.error('Add Game Error:', error);
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/game_uploads/${f.filename}`));
+        }
         res.status(500).send('Kon spel niet toevoegen');
     }
 };
@@ -173,13 +177,24 @@ exports.getEditGame = async (req, res) => {
 };
 
 exports.postEditGame = async (req, res) => {
+    const cleanupUploadedFiles = async () => {
+        if (req.files && req.files.length > 0) {
+            await ImageCleanupService.deleteImagesIfUnused(req.files.map(f => `/game_uploads/${f.filename}`));
+        }
+    };
+
     try {
         const game = await Game.findByPk(req.params.id);
-        if (!game) return res.status(404).send('Spel niet gevonden');
+        if (!game) {
+            await cleanupUploadedFiles();
+            return res.status(404).send('Spel niet gevonden');
+        }
         if (game.authorId !== req.user.id && req.user.role !== 'admin') {
+            await cleanupUploadedFiles();
             return res.status(403).send('Geen toegang');
         }
 
+        const oldSources = [game.description, game.howItWorks, game.supplies, game.attachments];
         const { title, description, howItWorks, supplies, duration, type, groups, intensity, tags, minPlayers, maxPlayers, removed_attachments } = req.body;
         const cleanHowItWorks = sanitizeRichText(howItWorks);
         const cleanSupplies = sanitizeRichText(supplies);
@@ -217,9 +232,12 @@ exports.postEditGame = async (req, res) => {
             attachments: currentAttachments
         });
 
+        await ImageCleanupService.cleanupRemovedImages(oldSources, [game.description, game.howItWorks, game.supplies, game.attachments]);
+
         res.redirect(`/games/${game.id}?success=Spel bijgewerkt`);
     } catch (error) {
         console.error('Update Game Error:', error);
+        await cleanupUploadedFiles();
         res.status(500).send('Kon spel niet bijwerken');
     }
 };
@@ -232,7 +250,9 @@ exports.postDeleteGame = async (req, res) => {
             return res.status(403).send('Geen toegang');
         }
 
+        const oldSources = [game.description, game.howItWorks, game.supplies, game.attachments];
         await game.destroy();
+        await ImageCleanupService.deleteImagesIfUnused(oldSources);
         res.redirect('/games?success=Spel verwijderd');
     } catch (error) {
         console.error('Delete Game Error:', error);
