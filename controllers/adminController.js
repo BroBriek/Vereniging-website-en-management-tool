@@ -12,6 +12,7 @@ const ImageCleanupService = require('../services/ImageCleanupService');
 const { sendMail } = require('../config/mailer');
 
 const SettingsService = require('../services/SettingsService');
+const PrivacyNoticeService = require('../services/PrivacyNoticeService');
 
 const DEFAULT_REGISTER_FORM_CONFIG = {
     labels: {
@@ -130,7 +131,8 @@ exports.getSettings = async (req, res) => {
     res.render('admin/settings', { 
         title: 'Site Instellingen', 
         user: req.user,
-        settings: SettingsService.getAll()
+        settings: SettingsService.getAll(),
+        privacyNotice: PrivacyNoticeService.getInfo()
     });
 };
 
@@ -167,6 +169,32 @@ exports.resetSettings = async (req, res) => {
     } catch (error) {
         console.error('Error resetting settings:', error);
         res.redirect('/admin/settings?error=Kon instellingen niet herstellen');
+    }
+};
+
+exports.postPrivacyNotice = async (req, res) => {
+    try {
+        if (!req.file || !req.file.buffer) {
+            return res.redirect('/admin/settings?error=' + encodeURIComponent('Selecteer een PDF-bestand om te uploaden.'));
+        }
+        PrivacyNoticeService.saveCustomPdf(req.file.buffer);
+        res.redirect('/admin/settings?success=' + encodeURIComponent('Privacyverklaring succesvol bijgewerkt!'));
+    } catch (error) {
+        console.error('Error updating privacy notice:', error);
+        res.redirect('/admin/settings?error=' + encodeURIComponent(error.message || 'Kon de privacyverklaring niet bijwerken.'));
+    }
+};
+
+exports.resetPrivacyNotice = async (req, res) => {
+    try {
+        const removed = PrivacyNoticeService.resetToDefault();
+        if (removed) {
+            return res.redirect('/admin/settings?success=' + encodeURIComponent('Standaard privacyverklaring hersteld.'));
+        }
+        res.redirect('/admin/settings?success=' + encodeURIComponent('De standaard privacyverklaring was al actief.'));
+    } catch (error) {
+        console.error('Error resetting privacy notice:', error);
+        res.redirect('/admin/settings?error=' + encodeURIComponent('Kon de standaard privacyverklaring niet herstellen.'));
     }
 };
 

@@ -53,6 +53,7 @@ const CustomPageService = require('./services/CustomPageService');
 const BackupService = require('./services/BackupService');
 const logMonitor = require('./services/LogMonitorService');
 const onlineUserService = require('./services/OnlineUserService');
+const PrivacyNoticeService = require('./services/PrivacyNoticeService');
 
 // Init App
 const app = express();
@@ -144,6 +145,24 @@ app.locals.csrfToken = null;
 app.locals.currentPath = '';
 
 // Middleware
+// Serve active Privacy Notice PDF (custom uploaded version if present, else bundled default)
+app.get('/pdf/privacyNotice.pdf', (req, res, next) => {
+  const filePath = PrivacyNoticeService.getActiveFilePath();
+  if (!filePath) return next();
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'inline; filename="privacyNotice.pdf"');
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.sendFile(filePath, { cacheControl: false }, (err) => {
+    if (err) {
+      if (res.headersSent || err.code === 'ECONNABORTED' || err.code === 'EPIPE') {
+        return;
+      }
+      next(err);
+    }
+  });
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(express.json({ limit: '50mb' }));

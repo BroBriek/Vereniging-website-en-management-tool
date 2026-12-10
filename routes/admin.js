@@ -210,9 +210,33 @@ router.put('/users/:id', adminController.updateUser);
 router.put('/users/:id/toggle-status', adminController.toggleUserStatus);
 
 // Site Settings
+const privacyNoticeUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max
+    fileFilter: (req, file, cb) => {
+        const ext = require('path').extname(file.originalname || '').toLowerCase();
+        if (ext !== '.pdf') {
+            return cb(new Error('Alleen PDF-bestanden (.pdf) zijn toegestaan voor de privacyverklaring.'));
+        }
+        cb(null, true);
+    }
+});
+
 router.get('/settings', adminController.getSettings);
 router.post('/settings', adminController.postSettings);
 router.post('/settings/reset', adminController.resetSettings);
+router.post('/settings/privacy-notice', (req, res, next) => {
+    privacyNoticeUpload.single('privacyNotice')(req, res, (err) => {
+        if (err) {
+            const message = err.code === 'LIMIT_FILE_SIZE'
+                ? 'Het PDF-bestand is te groot (maximaal 10 MB).'
+                : (err.message || 'Kon het bestand niet uploaden.');
+            return res.redirect('/admin/settings?error=' + encodeURIComponent(message));
+        }
+        next();
+    });
+}, adminController.postPrivacyNotice);
+router.post('/settings/privacy-notice/reset', adminController.resetPrivacyNotice);
 
 // Pages Management
 router.get('/pages', ensureMedia, adminController.getPages);
