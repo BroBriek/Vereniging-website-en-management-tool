@@ -1,0 +1,540 @@
+<%
+var shareOrgName = (typeof locals !== 'undefined' && locals.orgName) || (typeof orgName !== 'undefined' ? orgName : 'Chiro');
+%>
+<style>
+    .share-popover {
+        border: 1px solid #e2e8f0;
+        border-radius: 1.25rem;
+        background: #ffffff;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+        padding: 0.6rem;
+        min-inline-size: 250px;
+        max-inline-size: min(320px, calc(100vw - 24px));
+        color: #1e293b;
+        z-index: 1080;
+    }
+
+    [popover].share-popover:is(:popover-open, .\:popover-open) {
+        display: block;
+    }
+
+    @supports (position-area: block-end) {
+        [popover].share-popover {
+            position-anchor: --active-share-trigger;
+            inset: auto;
+            margin: 0;
+            margin-block: 0.45rem;
+            position-area: block-end span-inline-end;
+            position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+        }
+    }
+
+    @supports not (position-area: block-end) {
+        [popover].share-popover {
+            position: fixed;
+            inset: auto;
+            margin: 0;
+        }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        [popover].share-popover {
+            opacity: 0;
+            translate: 0 -0.25rem;
+            transition: opacity, translate, display, overlay;
+            transition-duration: 0.15s;
+            transition-behavior: allow-discrete;
+        }
+        [popover].share-popover:is(:popover-open, .\:popover-open) {
+            opacity: 1;
+            translate: 0 0;
+            transition-duration: 0.1s;
+            @starting-style {
+                opacity: 0;
+                translate: 0 -0.25rem;
+            }
+        }
+    }
+
+    .share-popover-header {
+        padding: 0.35rem 0.65rem 0.45rem;
+        border-bottom: 1px solid #f1f5f9;
+        margin-bottom: 0.35rem;
+    }
+
+    .share-popover-title {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: #64748b;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .share-popover-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .share-action-btn {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        width: 100%;
+        min-inline-size: 24px;
+        min-block-size: 44px;
+        padding: 0.55rem 0.7rem;
+        border: none;
+        border-radius: 0.85rem;
+        background: transparent;
+        color: #1e293b;
+        text-align: left;
+        text-decoration: none !important;
+        transition: background-color 0.15s ease, color 0.15s ease;
+        cursor: pointer;
+    }
+
+    .share-action-btn:hover,
+    .share-action-btn:focus-visible {
+        background-color: #f8fafc;
+        color: #0f172a;
+    }
+
+    .share-action-btn:focus-visible {
+        outline: 2px solid var(--chiro-blue, #1d4e89);
+        outline-offset: -2px;
+    }
+
+    .share-action-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 0.7rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        font-size: 1.1rem;
+        background: #f1f5f9;
+        color: var(--chiro-blue, #1d4e89);
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .share-icon-mail {
+        background: #fef2f2;
+        color: var(--chiro-red, #db3e41);
+    }
+
+    .share-icon-copied,
+    .share-icon-failed {
+        display: none;
+    }
+
+    .share-action-btn[data-copied] .share-icon-default {
+        display: none;
+    }
+
+    .share-action-btn[data-copied] .share-icon-copied {
+        display: inline-flex;
+        background: #dcfce7;
+        color: #15803d;
+    }
+
+    .share-action-btn[data-copied] .share-action-label {
+        color: #15803d;
+    }
+
+    .share-action-btn[data-failed] .share-icon-default {
+        display: none;
+    }
+
+    .share-action-btn[data-failed] .share-icon-failed {
+        display: inline-flex;
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .share-action-btn[data-failed] .share-action-label {
+        color: #b91c1c;
+    }
+
+    .share-action-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        flex: 1;
+    }
+
+    .share-action-label {
+        font-size: 0.9rem;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+
+    .share-action-sub {
+        font-size: 0.75rem;
+        color: #64748b;
+        line-height: 1.25;
+    }
+
+    .share-live-region {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    [data-share-trigger][aria-expanded="true"] {
+        background-color: var(--chiro-blue, #1d4e89);
+        border-color: var(--chiro-blue, #1d4e89);
+        color: #ffffff;
+    }
+
+    .btn-card-share {
+        min-inline-size: 32px;
+        min-block-size: 32px;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #64748b;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+        padding: 0;
+        transition: all 0.2s ease;
+        cursor: pointer;
+    }
+
+    .btn-card-share:hover,
+    .btn-card-share:focus-visible {
+        border-color: var(--chiro-blue, #1d4e89);
+        color: var(--chiro-blue, #1d4e89);
+        background: #ffffff;
+    }
+
+    @media print {
+        .share-popover,
+        [data-share-trigger] {
+            display: none !important;
+        }
+    }
+</style>
+
+<div id="gameSharePopover" popover="auto" class="share-popover" role="group" aria-labelledby="gameSharePopoverTitle">
+    <div class="share-popover-header">
+        <span class="share-popover-title" id="gameSharePopoverTitle">Delen</span>
+    </div>
+    <div class="share-popover-actions">
+        <button type="button" class="share-action-btn" id="gameShareCopyBtn">
+            <span class="share-action-icon share-icon-default" aria-hidden="true"><i class="bi bi-link-45deg"></i></span>
+            <span class="share-action-icon share-icon-copied" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
+            <span class="share-action-icon share-icon-failed" aria-hidden="true"><i class="bi bi-exclamation-circle"></i></span>
+            <span class="share-action-text">
+                <span class="share-action-label" id="gameShareCopyLabel">Kopieer link</span>
+                <span class="share-action-sub text-truncate" id="gameShareUrlPreview"></span>
+            </span>
+        </button>
+        <a href="mailto:" class="share-action-btn" id="gameShareMailLink">
+            <span class="share-action-icon share-icon-mail" aria-hidden="true"><i class="bi bi-envelope"></i></span>
+            <span class="share-action-text">
+                <span class="share-action-label">Deel via e-mail</span>
+                <span class="share-action-sub">Verstuur link via mailprogramma</span>
+            </span>
+        </a>
+    </div>
+    <span class="share-live-region" id="gameShareLiveStatus" role="status"></span>
+</div>
+
+<script>
+(function() {
+    if (window.__gameShareInitialized) return;
+    window.__gameShareInitialized = true;
+
+    // Conditionally load Popover polyfill only when native support is missing
+    if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+        import('https://cdn.jsdelivr.net/npm/@oddbird/popover-polyfill@0.6.1/dist/popover.min.js').catch(function() {});
+    }
+
+    const ORG_NAME = <%- JSON.stringify(shareOrgName) %>;
+    const popover = document.getElementById('gameSharePopover');
+    const popoverTitle = document.getElementById('gameSharePopoverTitle');
+    const copyBtn = document.getElementById('gameShareCopyBtn');
+    const copyLabel = document.getElementById('gameShareCopyLabel');
+    const urlPreview = document.getElementById('gameShareUrlPreview');
+    const mailLink = document.getElementById('gameShareMailLink');
+    const liveStatus = document.getElementById('gameShareLiveStatus');
+
+    if (!popover || !copyBtn || !mailLink) return;
+
+    const supportsAnchorPositionArea = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('position-area: block-end');
+    let activeTrigger = null;
+    let activeShareUrl = '';
+    let copyResetTimer = null;
+    let lastLiveMessage = '';
+
+    function isMobileTouchDevice() {
+        const coarseNoHover = window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches;
+        const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+                         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        return coarseNoHover || mobileUA;
+    }
+
+    function buildCleanShareUrl(trigger) {
+        const rawPath = trigger.getAttribute('data-share-path') || window.location.pathname;
+        const url = new URL(rawPath, window.location.origin);
+
+        if (trigger.getAttribute('data-share-dynamic-query') === 'true') {
+            const currentParams = new URLSearchParams(window.location.search);
+            ['search', 'group', 'type', 'intensity'].forEach(function(key) {
+                const val = currentParams.get(key);
+                if (val) url.searchParams.set(key, val);
+            });
+        }
+        return url.href;
+    }
+
+    function resetCopyFeedback() {
+        clearTimeout(copyResetTimer);
+        copyBtn.removeAttribute('data-copied');
+        copyBtn.removeAttribute('data-failed');
+        if (copyLabel) copyLabel.textContent = 'Kopieer link';
+        if (liveStatus) liveStatus.textContent = '';
+    }
+
+    function legacyCopy(text) {
+        const field = Object.assign(document.createElement('textarea'), { value: text });
+        field.setAttribute('readonly', '');
+        field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+        document.body.append(field);
+        field.select();
+        try {
+            return document.execCommand('copy');
+        } finally {
+            field.remove();
+        }
+    }
+
+    function reportCopyOutcome(ok) {
+        clearTimeout(copyResetTimer);
+        copyBtn.removeAttribute('data-copied');
+        copyBtn.removeAttribute('data-failed');
+        if (liveStatus) liveStatus.textContent = '';
+
+        let message = ok ? 'Link gekopieerd!' : 'Kopiëren mislukt';
+        if (copyLabel) copyLabel.textContent = message;
+
+        if (message === lastLiveMessage) {
+            message += '\u00A0';
+        }
+        lastLiveMessage = message;
+
+        void copyBtn.offsetWidth;
+        copyBtn.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+        requestAnimationFrame(function() {
+            if (liveStatus) liveStatus.textContent = message;
+        });
+
+        copyResetTimer = setTimeout(function() {
+            copyBtn.removeAttribute('data-copied');
+            copyBtn.removeAttribute('data-failed');
+            if (copyLabel) copyLabel.textContent = 'Kopieer link';
+            if (liveStatus) liveStatus.textContent = '';
+        }, 2200);
+    }
+
+    function isPopoverOpen() {
+        try {
+            if (popover.matches(':popover-open')) return true;
+        } catch (e) {
+            // Fallback for older engines where :popover-open is not recognized
+        }
+        return popover.classList.contains(':popover-open');
+    }
+
+    function positionPopoverFallback(trigger) {
+        if (supportsAnchorPositionArea || !trigger) return;
+        const rect = trigger.getBoundingClientRect();
+        const popRect = popover.getBoundingClientRect();
+        const popWidth = popRect.width || 260;
+        const popHeight = popRect.height || 150;
+        const margin = 8;
+        const viewportW = window.innerWidth;
+        const viewportH = window.innerHeight;
+
+        let top = rect.bottom + margin;
+        if (top + popHeight > viewportH - margin && rect.top - margin - popHeight >= margin) {
+            top = rect.top - margin - popHeight;
+        } else {
+            top = Math.max(margin, Math.min(top, viewportH - popHeight - margin));
+        }
+
+        let left = rect.left;
+        if (left + popWidth > viewportW - margin) {
+            left = rect.right - popWidth;
+        }
+        left = Math.max(margin, Math.min(left, viewportW - popWidth - margin));
+
+        popover.style.top = `${Math.round(top)}px`;
+        popover.style.left = `${Math.round(left)}px`;
+    }
+
+    function openSharePopover(trigger, shareData, focusFirst) {
+        activeShareUrl = shareData.url;
+        resetCopyFeedback();
+
+        if (popoverTitle) {
+            popoverTitle.textContent = shareData.heading || 'Delen';
+        }
+        if (urlPreview) {
+            urlPreview.textContent = shareData.url.replace(/^https?:\/\//i, '');
+        }
+
+        const mailSubject = shareData.mailSubject || `${shareData.title} - ${ORG_NAME}`;
+        const mailBody = `${shareData.text}\n\n${shareData.url}`;
+        mailLink.href = `mailto:?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`;
+
+        if (activeTrigger && activeTrigger !== trigger) {
+            activeTrigger.style.anchorName = '';
+            activeTrigger.setAttribute('aria-expanded', 'false');
+        }
+        activeTrigger = trigger;
+        activeTrigger.style.anchorName = '--active-share-trigger';
+
+        if (typeof popover.showPopover === 'function') {
+            try {
+                popover.showPopover({ source: trigger });
+            } catch (e) {
+                popover.showPopover();
+            }
+        } else {
+            popover.classList.add(':popover-open');
+            activeTrigger.setAttribute('aria-expanded', 'true');
+        }
+
+        positionPopoverFallback(trigger);
+
+        if (focusFirst) {
+            requestAnimationFrame(function() {
+                copyBtn.focus();
+            });
+        }
+    }
+
+    function closeSharePopover(restoreFocus) {
+        const triggerToFocus = activeTrigger;
+        if (typeof popover.hidePopover === 'function' && isPopoverOpen()) {
+            popover.hidePopover();
+        } else {
+            popover.classList.remove(':popover-open');
+            if (activeTrigger) {
+                activeTrigger.setAttribute('aria-expanded', 'false');
+                activeTrigger.style.anchorName = '';
+            }
+        }
+        if (restoreFocus && triggerToFocus) {
+            triggerToFocus.focus();
+        }
+    }
+
+    popover.addEventListener('toggle', function(event) {
+        const open = event.newState === 'open';
+        if (activeTrigger) {
+            activeTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (!open) {
+                activeTrigger.style.anchorName = '';
+            } else {
+                positionPopoverFallback(activeTrigger);
+            }
+        }
+    });
+
+    window.addEventListener('resize', function() {
+        if (isPopoverOpen() && activeTrigger) {
+            positionPopoverFallback(activeTrigger);
+        }
+    }, { passive: true });
+
+    window.addEventListener('scroll', function() {
+        if (isPopoverOpen() && activeTrigger) {
+            positionPopoverFallback(activeTrigger);
+        }
+    }, { passive: true });
+
+    copyBtn.addEventListener('click', async function() {
+        if (!activeShareUrl) return;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(activeShareUrl);
+            } else if (!legacyCopy(activeShareUrl)) {
+                throw new Error('Copy failed');
+            }
+            reportCopyOutcome(true);
+        } catch (err) {
+            if (legacyCopy(activeShareUrl)) {
+                reportCopyOutcome(true);
+            } else {
+                reportCopyOutcome(false);
+            }
+        }
+    });
+
+    mailLink.addEventListener('click', function() {
+        setTimeout(function() {
+            closeSharePopover(false);
+        }, 100);
+    });
+
+    document.addEventListener('click', async function(event) {
+        const trigger = event.target.closest('[data-share-trigger]');
+        if (!trigger) return;
+
+        event.preventDefault();
+        const fromKeyboard = event.detail === 0;
+
+        // If clicking the already-open trigger on web, toggle it closed
+        if (isPopoverOpen() && activeTrigger === trigger) {
+            closeSharePopover(fromKeyboard);
+            return;
+        }
+
+        const shareUrl = buildCleanShareUrl(trigger);
+        const shareTitle = trigger.getAttribute('data-share-title') || document.title;
+        const shareText = trigger.getAttribute('data-share-text') || `Bekijk "${shareTitle}"!`;
+        const shareHeading = trigger.getAttribute('data-share-heading') || `Deel: ${shareTitle}`;
+        const mailSubject = trigger.getAttribute('data-share-mail-subject') || `${shareTitle} - ${ORG_NAME}`;
+
+        // On mobile devices with Web Share API, open the native OS share sheet
+        if (isMobileTouchDevice() && typeof navigator.share === 'function') {
+            try {
+                await navigator.share({
+                    title: shareTitle,
+                    text: shareText,
+                    url: shareUrl
+                });
+                return;
+            } catch (err) {
+                if (err && err.name === 'AbortError') {
+                    return;
+                }
+                // Non-abort error: fall back to the copy/mail popover
+            }
+        }
+
+        openSharePopover(trigger, {
+            url: shareUrl,
+            title: shareTitle,
+            text: shareText,
+            heading: shareHeading,
+            mailSubject: mailSubject
+        }, fromKeyboard);
+    });
+})();
+</script>

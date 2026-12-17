@@ -3,8 +3,12 @@
         <div class="empty-state">
             <i class="bi bi-emoji-smile text-muted display-1 mb-4"></i>
             <h3 class="font-playful">Oeps! Geen spelen gevonden...</h3>
-            <p class="text-muted mb-4">Probeer een andere zoekterm of voeg zelf een spel toe!</p>
-            <a href="/games/add" class="btn btn-primary rounded-pill px-4">Eerste Spel Toevoegen</a>
+            <% if (typeof user !== 'undefined' && user) { %>
+                <p class="text-muted mb-4">Probeer een andere zoekterm of voeg zelf een spel toe!</p>
+                <a href="/games/add" class="btn btn-primary rounded-pill px-4">Eerste Spel Toevoegen</a>
+            <% } else { %>
+                <p class="text-muted mb-0">Probeer een andere zoekterm of pas de filters aan.</p>
+            <% } %>
         </div>
     </div>
 <% } else { %>
@@ -111,9 +115,23 @@
                             <% } %>
                             <span class="small text-muted"><%= capitalizeName(game.author ? game.author.username : 'Onbekend') %></span>
                         </div>
-                        <a href="/games/<%= game.id %>" class="btn btn-sm btn-link text-danger fw-bold text-decoration-none p-0">
-                            Bekijk Spel <i class="bi bi-arrow-right"></i>
-                        </a>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button"
+                                class="btn-card-share"
+                                data-share-trigger
+                                data-share-path="/games/<%= game.id %>"
+                                data-share-title="<%= game.title %>"
+                                data-share-text="<%= game.description || ('Bekijk het spel ' + game.title + ' in de spelendatabank!') %>"
+                                data-share-heading="Spel delen"
+                                aria-label="Deel <%= game.title %>"
+                                aria-expanded="false"
+                                title="Deel spel">
+                                <i class="bi bi-share" aria-hidden="true"></i>
+                            </button>
+                            <a href="/games/<%= game.id %>" class="btn btn-sm btn-link text-danger fw-bold text-decoration-none p-0">
+                                Bekijk Spel <i class="bi bi-arrow-right"></i>
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -80,7 +80,7 @@ exports.getGames = async (req, res) => {
         });
 
         if (req.xhr || req.query.ajax) {
-            return res.render('games/game_items', { games, user: req.user }, (err, html) => {
+            return res.render('games/game_items', { games, user: req.user || null }, (err, html) => {
                 if (err) {
                     console.error('Render Partial Error:', err);
                     return res.status(500).json({ error: 'Render Error' });
@@ -91,8 +91,9 @@ exports.getGames = async (req, res) => {
 
         res.render('games/index', {
             title: 'Spelendatabank',
+            description: 'Ontdek en doorzoek spelen en activiteiten in onze spelendatabank.',
             games,
-            user: req.user,
+            user: req.user || null,
             search,
             groupFilter,
             typeFilter,
@@ -154,8 +155,21 @@ exports.getGame = async (req, res) => {
         const game = await Game.findByPk(req.params.id, {
             include: [{ model: User, as: 'author', attributes: ['id', 'username', 'profilePicture'] }]
         });
-        if (!game) return res.status(404).send('Spel niet gevonden');
-        res.render('games/show', { title: game.title, game, user: req.user });
+        if (!game) {
+            return res.status(404).render('error', {
+                title: 'Spel Niet Gevonden',
+                status: 404,
+                message: 'Oeps! Spel niet gevonden',
+                description: 'Het spel dat je zoekt bestaat niet of is verwijderd.',
+                user: req.user || null
+            });
+        }
+        res.render('games/show', {
+            title: game.title,
+            description: game.description || `Bekijk het spel "${game.title}" in de spelendatabank.`,
+            game,
+            user: req.user || null
+        });
     } catch (error) {
         console.error('Get Game Error:', error);
         res.status(500).send('Server Error');

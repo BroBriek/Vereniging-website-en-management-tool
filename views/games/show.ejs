@@ -375,13 +375,23 @@
             <span class="game-badge bg-light text-muted border"><%= game.type === 'volledige activiteit' ? 'Grote activiteit' : 'Tussendoortje' %></span>
         </div>
 
-        <div class="btn-print-group d-flex justify-content-center gap-2">
-            <button onclick="window.print()" class="btn btn-sm btn-outline-primary rounded-pill px-4 fw-bold">
-                <i class="bi bi-printer me-2"></i> Print Spel
+        <div class="btn-print-group d-flex justify-content-center flex-wrap gap-2">
+            <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-primary rounded-pill px-4 fw-bold">
+                <i class="bi bi-printer me-2" aria-hidden="true"></i> Print Spel
+            </button>
+            <button type="button"
+                class="btn btn-sm btn-outline-primary rounded-pill px-4 fw-bold"
+                data-share-trigger
+                data-share-path="/games/<%= game.id %>"
+                data-share-title="<%= game.title %>"
+                data-share-text="<%= game.description || ('Bekijk het spel ' + game.title + ' in de spelendatabank!') %>"
+                data-share-heading="Spel delen"
+                aria-expanded="false">
+                <i class="bi bi-share-fill me-2" aria-hidden="true"></i> Deel Spel
             </button>
             <% if (game.attachments && game.attachments.length > 0) { %>
-                <button onclick="document.getElementById('attachments-section').scrollIntoView({behavior: 'smooth'})" class="btn btn-sm btn-outline-danger rounded-pill px-4 fw-bold">
-                    <i class="bi bi-download me-2"></i> Bijlagen
+                <button type="button" onclick="document.getElementById('attachments-section').scrollIntoView({behavior: 'smooth'})" class="btn btn-sm btn-outline-danger rounded-pill px-4 fw-bold">
+                    <i class="bi bi-download me-2" aria-hidden="true"></i> Bijlagen
                 </button>
             <% } %>
         </div>
@@ -393,7 +403,7 @@
         <div class="col-lg-9">
             <div class="game-card-main mb-5">
                 <!-- Administrative Actions -->
-                <% if (game.authorId === user.id || user.role === 'admin') { %>
+                <% if (user && (game.authorId === user.id || user.role === 'admin')) { %>
                     <div class="action-btn-group" style="position: absolute; top: 1.5rem; right: 1.5rem; display: flex; gap: 0.5rem; z-index: 20;">
                         <a href="/games/<%= game.id %>/edit" class="btn-circle" title="Bewerken">
                             <i class="bi bi-pencil-fill"></i>
@@ -621,4 +631,5 @@
     });
 </script>
 
+<%- include('../partials/game_share') %>
 <%- include('../partials/footer') %>

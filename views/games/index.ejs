@@ -121,6 +121,21 @@
         color: white;
     }
 
+    .btn-share-databank {
+        background: white;
+        color: var(--chiro-blue);
+        border: 2px solid var(--chiro-blue);
+        border-radius: 50rem;
+        padding: 0.65rem 1.5rem;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    .btn-share-databank:hover {
+        background: var(--chiro-blue);
+        color: white;
+    }
+
     .game-title {
         color: #2c3e50;
         font-weight: 700;
@@ -183,9 +198,24 @@
             <h1 class="font-playful text-dark mb-1">Spelendatabank</h1>
             <p class="text-muted mb-0">Vind het perfecte spel voor jouw groep!</p>
         </div>
-        <a href="/games/add" class="btn btn-add-game">
-            <i class="bi bi-plus-lg me-2"></i> Spel Toevoegen
-        </a>
+        <div class="d-flex flex-wrap justify-content-center align-items-center gap-2">
+            <button type="button"
+                class="btn btn-share-databank"
+                data-share-trigger
+                data-share-path="/games"
+                data-share-dynamic-query="true"
+                data-share-title="Spelendatabank"
+                data-share-text="Bekijk en doorzoek onze spelendatabank!"
+                data-share-heading="Spelendatabank delen"
+                aria-expanded="false">
+                <i class="bi bi-share-fill me-2" aria-hidden="true"></i> Delen
+            </button>
+            <% if (user) { %>
+                <a href="/games/add" class="btn btn-add-game">
+                    <i class="bi bi-plus-lg me-2" aria-hidden="true"></i> Spel Toevoegen
+                </a>
+            <% } %>
+        </div>
     </div>
 
     <!-- Search & Filters -->
@@ -415,4 +445,5 @@
     document.addEventListener('DOMContentLoaded', window.initAnimations);
 </script>
 
+<%- include('../partials/game_share') %>
 <%- include('../partials/footer') %>
