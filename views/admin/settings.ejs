@@ -139,6 +139,213 @@
                 </div>
             </div>
 
+            <%
+                const availableThemes = typeof themes !== 'undefined' && Array.isArray(themes) ? themes : [];
+                const currentThemeMode = settings.theme_mode || 'auto';
+                const currentThemeSchedules = typeof themeSchedules !== 'undefined' && Array.isArray(themeSchedules) ? themeSchedules : [];
+                const effectiveTheme = typeof effectiveThemeInfo !== 'undefined' ? effectiveThemeInfo : { theme: null, source: 'none', schedule: null };
+                const previewInfo = typeof previewThemeInfo !== 'undefined' ? previewThemeInfo : { theme: null, source: 'none', schedule: null };
+            %>
+            <div class="card shadow-sm mb-4 border-0" id="visual-themes-card">
+                <div class="card-header text-white py-3" style="background-color: var(--chiro-red);">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <h5 class="mb-0 text-white"><i class="bi bi-stars me-2"></i>Seizoens- &amp; Visuele Thema's</h5>
+                        <% if (effectiveTheme && effectiveTheme.theme) { %>
+                            <span class="badge bg-white text-dark rounded-pill px-3 py-2">
+                                <%= effectiveTheme.theme.emoji || '' %> Nu actief: <%= effectiveTheme.theme.name %>
+                                (<%= effectiveTheme.source === 'manual' ? 'handmatig' : 'via planning' %>)
+                            </span>
+                        <% } else { %>
+                            <span class="badge bg-light text-secondary rounded-pill px-3 py-2">
+                                Geen thema actief
+                            </span>
+                        <% } %>
+                    </div>
+                </div>
+                <div class="card-body p-4">
+                    <% if (previewInfo && (previewInfo.source === 'preview' || previewInfo.source === 'preview_off')) { %>
+                        <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                            <div>
+                                <i class="bi bi-eye-fill me-2"></i>
+                                <strong>Voorbeeldmodus actief:</strong>
+                                <% if (previewInfo.source === 'preview' && previewInfo.theme) { %>
+                                    Je bekijkt momenteel een voorbeeld van het thema <strong><%= previewInfo.theme.name %></strong>. Bezoekers zien dit pas nadat je het thema activeert of inplant.
+                                <% } else { %>
+                                    Je bekijkt de website momenteel zonder visueel thema.
+                                <% } %>
+                            </div>
+                            <a href="/admin/settings" class="btn btn-sm btn-outline-dark rounded-pill px-3">
+                                <i class="bi bi-x-lg me-1"></i>Voorbeeld sluiten
+                            </a>
+                        </div>
+                    <% } %>
+
+                    <p class="text-muted mb-4">
+                        Voeg tijdelijke visuele details toe aan de hele website (publieke pagina's, leidingshoekje, dashboard en instellingen) zonder het hoofdontwerp te verliezen. Je kan een thema direct activeren of inplannen zodat het elk jaar automatisch op dezelfde periode terugkeert.
+                    </p>
+
+                    <!-- Theme Mode Selection -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold d-block mb-3">Actief thema / modus</label>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="theme-option-card <%= currentThemeMode === 'auto' ? 'selected' : '' %>" for="theme_mode_auto">
+                                    <input class="form-check-input theme-mode-radio" type="radio" name="theme_mode" id="theme_mode_auto" value="auto" <%= currentThemeMode === 'auto' ? 'checked' : '' %>>
+                                    <div class="theme-option-body">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <i class="bi bi-calendar-check text-primary fs-5"></i>
+                                            <span class="fw-bold">Automatisch (volgens planning)</span>
+                                        </div>
+                                        <small class="text-muted">Activeert automatisch het thema dat voor vandaag is ingepland. Buiten geplande periodes blijft het standaard ontwerp actief.</small>
+                                    </div>
+                                </label>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="theme-option-card <%= currentThemeMode === 'off' ? 'selected' : '' %>" for="theme_mode_off">
+                                    <input class="form-check-input theme-mode-radio" type="radio" name="theme_mode" id="theme_mode_off" value="off" <%= currentThemeMode === 'off' ? 'checked' : '' %>>
+                                    <div class="theme-option-body">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <i class="bi bi-slash-circle text-secondary fs-5"></i>
+                                            <span class="fw-bold">Uit (geen thema)</span>
+                                        </div>
+                                        <small class="text-muted">Schakelt alle visuele thema's uit, ook wanneer er een planning actief is.</small>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <% availableThemes.forEach(function(theme) { %>
+                                <div class="col-md-6">
+                                    <div class="theme-option-card <%= currentThemeMode === theme.id ? 'selected' : '' %>">
+                                        <label class="d-flex align-items-start gap-3 w-100 mb-0 cursor-pointer" for="theme_mode_<%= theme.id %>">
+                                            <input class="form-check-input theme-mode-radio mt-1 flex-shrink-0" type="radio" name="theme_mode" id="theme_mode_<%= theme.id %>" value="<%= theme.id %>" <%= currentThemeMode === theme.id ? 'checked' : '' %>>
+                                            <div class="theme-option-body flex-grow-1">
+                                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                                                    <span class="fw-bold">
+                                                        <span class="me-1"><%= theme.emoji || '' %></span><%= theme.name %>
+                                                        <span class="badge bg-light text-dark border ms-1 fw-normal">Altijd actief</span>
+                                                    </span>
+                                                    <% if (Array.isArray(theme.previewColors) && theme.previewColors.length) { %>
+                                                        <span class="d-inline-flex gap-1 align-items-center" aria-hidden="true">
+                                                            <% theme.previewColors.forEach(function(col) { %>
+                                                                <span class="theme-swatch-dot" style="background-color: <%= col %>;"></span>
+                                                            <% }); %>
+                                                        </span>
+                                                    <% } %>
+                                                </div>
+                                                <small class="text-muted d-block mb-2"><%= theme.description %></small>
+                                                <div class="d-flex flex-wrap gap-2">
+                                                    <a href="/admin/settings?previewTheme=<%= encodeURIComponent(theme.id) %>" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="event.stopPropagation();">
+                                                        <i class="bi bi-eye me-1"></i>Voorbeeld op deze pagina
+                                                    </a>
+                                                    <a href="/home?previewTheme=<%= encodeURIComponent(theme.id) %>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="event.stopPropagation();">
+                                                        <i class="bi bi-box-arrow-up-right me-1"></i>Voorbeeld homepage
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </label>
+                                    </div>
+                                </div>
+                            <% }); %>
+                        </div>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <!-- Theme Scheduling -->
+                    <div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <h6 class="fw-bold mb-1"><i class="bi bi-calendar2-week me-2 text-primary"></i>Thema Planning (Jaarlijks of Eenmalig)</h6>
+                                <small class="text-muted">Plan thema's in zodat ze automatisch starten en stoppen. Jaarlijkse periodes zoals <strong>1 dec t.e.m. 6 jan</strong> herhalen zich elk jaar automatisch.</small>
+                            </div>
+                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" id="btnShowAddSchedule">
+                                <i class="bi bi-plus-lg me-1"></i>Planning toevoegen
+                            </button>
+                        </div>
+
+                        <input type="hidden" name="theme_schedules" id="theme_schedules_input" value="<%= JSON.stringify(currentThemeSchedules.map(s => ({ id: s.id, themeId: s.themeId, enabled: s.enabled, repeatYearly: s.repeatYearly, startMonth: s.startMonth, startDay: s.startDay, endMonth: s.endMonth, endDay: s.endDay, startDate: s.startDate, endDate: s.endDate, note: s.note }))) %>">
+
+                        <!-- Add/Edit Schedule Inline Box -->
+                        <div class="p-3 p-md-4 rounded-4 bg-light border mb-3 d-none" id="scheduleEditorBox">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="fw-bold mb-0" id="scheduleEditorTitle">Nieuwe thema-planning</h6>
+                                <button type="button" class="btn-close btn-sm" id="btnCancelScheduleEdit" aria-label="Sluiten"></button>
+                            </div>
+                            <input type="hidden" id="schedEditId" value="">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="schedThemeId" class="form-label fw-bold small">Thema</label>
+                                    <select class="form-select" id="schedThemeId">
+                                        <% availableThemes.forEach(function(theme) { %>
+                                            <option value="<%= theme.id %>"><%= theme.emoji ? theme.emoji + ' ' : '' %><%= theme.name %></option>
+                                        <% }); %>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="schedNote" class="form-label fw-bold small">Label / Omschrijving (optioneel)</label>
+                                    <input type="text" class="form-control" id="schedNote" maxlength="80" placeholder="Bijv. Kerstperiode">
+                                </div>
+                                <div class="col-12">
+                                    <div class="form-check form-switch custom-switch d-flex align-items-center gap-3 ps-0">
+                                        <input class="form-check-input ms-0" type="checkbox" id="schedRepeatYearly" checked>
+                                        <label class="form-check-label fw-bold mb-0" for="schedRepeatYearly">
+                                            Elk jaar herhalen op dezelfde periode
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Yearly Day/Month Pickers -->
+                                <div class="col-md-6 sched-yearly-fields">
+                                    <label class="form-label fw-bold small">Startdatum (jaarlijks)</label>
+                                    <div class="d-flex gap-2">
+                                        <select class="form-select" id="schedStartDay" aria-label="Startdag" style="max-width: 95px;"></select>
+                                        <select class="form-select" id="schedStartMonth" aria-label="Startmaand"></select>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 sched-yearly-fields">
+                                    <label class="form-label fw-bold small">Einddatum (jaarlijks, inclusief)</label>
+                                    <div class="d-flex gap-2">
+                                        <select class="form-select" id="schedEndDay" aria-label="Einddag" style="max-width: 95px;"></select>
+                                        <select class="form-select" id="schedEndMonth" aria-label="Eindmaand"></select>
+                                    </div>
+                                </div>
+                                <div class="col-12 sched-yearly-fields">
+                                    <small class="text-muted"><i class="bi bi-info-circle me-1"></i>Periodes over de jaarwisseling (bijv. 1 december t.e.m. 6 januari) worden automatisch ondersteund.</small>
+                                </div>
+
+                                <!-- One-time Date Pickers -->
+                                <div class="col-md-6 sched-onetime-fields d-none">
+                                    <label for="schedStartDate" class="form-label fw-bold small">Startdatum</label>
+                                    <input type="date" class="form-control" id="schedStartDate">
+                                </div>
+                                <div class="col-md-6 sched-onetime-fields d-none">
+                                    <label for="schedEndDate" class="form-label fw-bold small">Einddatum (inclusief)</label>
+                                    <input type="date" class="form-control" id="schedEndDate">
+                                </div>
+
+                                <div class="col-12">
+                                    <div id="scheduleEditorError" class="alert alert-danger py-2 px-3 small d-none mb-2"></div>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-4" id="btnSaveSchedule">
+                                            <i class="bi bi-check-lg me-1"></i>Planning opslaan in lijst
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="btnCancelScheduleEdit2">
+                                            Annuleren
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Schedules List -->
+                        <div id="themeSchedulesList"></div>
+                        <small class="text-muted d-block mt-2">
+                            <i class="bi bi-exclamation-circle me-1"></i>Vergeet niet onderaan op <strong>Instellingen Opslaan</strong> te klikken om wijzigingen aan thema's en planningen definitief op te slaan.
+                        </small>
+                    </div>
+                </div>
+            </div>
+
             <div class="card shadow-sm mb-4 border-0">
                 <div class="card-header bg-info text-white py-3">
                     <h5 class="mb-0"><i class="bi bi-info-circle-fill me-2"></i>Welkomstbericht voor Nieuwe Gebruikers</h5>
@@ -278,6 +485,48 @@
         padding: 0;
         height: 38px;
     }
+    .theme-option-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        padding: 1rem;
+        border: 2px solid #e9ecef;
+        border-radius: 16px;
+        background: #ffffff;
+        cursor: pointer;
+        height: 100%;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+    .theme-option-card:hover {
+        border-color: #b6d4fe;
+        background: #f8fbff;
+    }
+    .theme-option-card.selected {
+        border-color: var(--chiro-blue, #1d4e89);
+        background: #f4f8ff;
+        box-shadow: 0 4px 12px rgba(29, 78, 137, 0.12);
+    }
+    .theme-option-card .cursor-pointer {
+        cursor: pointer;
+    }
+    .theme-swatch-dot {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 1px solid rgba(0, 0, 0, 0.15);
+    }
+    .theme-schedule-item {
+        border: 1px solid #e9ecef;
+        border-radius: 14px;
+        padding: 0.85rem 1rem;
+        background: #fff;
+        transition: background-color 0.2s ease;
+    }
+    .theme-schedule-item.is-disabled {
+        opacity: 0.65;
+        background: #f8f9fa;
+    }
 </style>
 
 <script>
@@ -300,6 +549,358 @@
         settingsForm.addEventListener('submit', () => {
             isSubmitting = true;
         });
+
+        // --- Visual Themes & Scheduling Manager ---
+        const availableThemesData = <%- JSON.stringify(typeof themes !== 'undefined' && Array.isArray(themes) ? themes : []) %>;
+        const themeMap = new Map(availableThemesData.map(t => [t.id, t]));
+        const schedulesInput = document.getElementById('theme_schedules_input');
+        const schedulesListEl = document.getElementById('themeSchedulesList');
+        const scheduleEditorBox = document.getElementById('scheduleEditorBox');
+        const scheduleEditorTitle = document.getElementById('scheduleEditorTitle');
+        const scheduleEditorError = document.getElementById('scheduleEditorError');
+        const btnShowAddSchedule = document.getElementById('btnShowAddSchedule');
+        const btnCancelScheduleEdit = document.getElementById('btnCancelScheduleEdit');
+        const btnCancelScheduleEdit2 = document.getElementById('btnCancelScheduleEdit2');
+        const btnSaveSchedule = document.getElementById('btnSaveSchedule');
+
+        const schedEditId = document.getElementById('schedEditId');
+        const schedThemeId = document.getElementById('schedThemeId');
+        const schedNote = document.getElementById('schedNote');
+        const schedRepeatYearly = document.getElementById('schedRepeatYearly');
+        const schedStartDay = document.getElementById('schedStartDay');
+        const schedStartMonth = document.getElementById('schedStartMonth');
+        const schedEndDay = document.getElementById('schedEndDay');
+        const schedEndMonth = document.getElementById('schedEndMonth');
+        const schedStartDate = document.getElementById('schedStartDate');
+        const schedEndDate = document.getElementById('schedEndDate');
+
+        const MONTH_LABELS = [
+            'Januari', 'Februari', 'Maart', 'April', 'Mei', 'Juni',
+            'Juli', 'Augustus', 'September', 'Oktober', 'November', 'December'
+        ];
+        const MONTH_SHORT = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+        const DAYS_PER_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+        // Highlight selected theme mode card
+        document.querySelectorAll('.theme-mode-radio').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                document.querySelectorAll('.theme-option-card').forEach(c => c.classList.remove('selected'));
+                const card = radio.closest('.theme-option-card');
+                if (card) card.classList.add('selected');
+            });
+        });
+
+        let schedules = [];
+        try {
+            schedules = JSON.parse(schedulesInput ? schedulesInput.value : '[]');
+            if (!Array.isArray(schedules)) schedules = [];
+        } catch (e) {
+            schedules = [];
+        }
+
+        function populateMonthSelect(selectEl) {
+            if (!selectEl) return;
+            selectEl.innerHTML = '';
+            MONTH_LABELS.forEach((label, idx) => {
+                const opt = document.createElement('option');
+                opt.value = String(idx + 1);
+                opt.textContent = label;
+                selectEl.appendChild(opt);
+            });
+        }
+
+        function populateDaySelect(selectEl, month, preferredDay) {
+            if (!selectEl) return;
+            const maxDay = DAYS_PER_MONTH[(month || 1) - 1] || 31;
+            const currentVal = preferredDay || parseInt(selectEl.value, 10) || 1;
+            selectEl.innerHTML = '';
+            for (let d = 1; d <= maxDay; d++) {
+                const opt = document.createElement('option');
+                opt.value = String(d);
+                opt.textContent = String(d);
+                selectEl.appendChild(opt);
+            }
+            selectEl.value = String(Math.min(currentVal, maxDay));
+        }
+
+        populateMonthSelect(schedStartMonth);
+        populateMonthSelect(schedEndMonth);
+        populateDaySelect(schedStartDay, 12, 1);
+        populateDaySelect(schedEndDay, 1, 6);
+
+        if (schedStartMonth) {
+            schedStartMonth.addEventListener('change', () => populateDaySelect(schedStartDay, parseInt(schedStartMonth.value, 10)));
+        }
+        if (schedEndMonth) {
+            schedEndMonth.addEventListener('change', () => populateDaySelect(schedEndDay, parseInt(schedEndMonth.value, 10)));
+        }
+
+        function toggleRepeatFields() {
+            const isYearly = schedRepeatYearly && schedRepeatYearly.checked;
+            document.querySelectorAll('.sched-yearly-fields').forEach(el => el.classList.toggle('d-none', !isYearly));
+            document.querySelectorAll('.sched-onetime-fields').forEach(el => el.classList.toggle('d-none', isYearly));
+        }
+
+        if (schedRepeatYearly) {
+            schedRepeatYearly.addEventListener('change', toggleRepeatFields);
+        }
+
+        function isScheduleActiveToday(s) {
+            if (!s || !s.enabled) return false;
+            const now = new Date();
+            if (s.repeatYearly) {
+                const cur = (now.getMonth() + 1) * 100 + now.getDate();
+                const start = s.startMonth * 100 + s.startDay;
+                const end = s.endMonth * 100 + s.endDay;
+                return start <= end ? (cur >= start && cur <= end) : (cur >= start || cur <= end);
+            }
+            if (!s.startDate || !s.endDate) return false;
+            const pad2 = n => String(n).padStart(2, '0');
+            const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+            return today >= s.startDate && today <= s.endDate;
+        }
+
+        function formatPeriod(s) {
+            if (s.repeatYearly) {
+                return `${s.startDay} ${MONTH_SHORT[(s.startMonth || 1) - 1]} t.e.m. ${s.endDay} ${MONTH_SHORT[(s.endMonth || 1) - 1]}`;
+            }
+            if (s.startDate && s.endDate) {
+                const fmt = (iso) => {
+                    const parts = iso.split('-').map(Number);
+                    return `${parts[2]} ${MONTH_SHORT[parts[1] - 1]} ${parts[0]}`;
+                };
+                return `${fmt(s.startDate)} t.e.m. ${fmt(s.endDate)}`;
+            }
+            return '';
+        }
+
+        function syncSchedulesInput(markDirty) {
+            if (schedulesInput) {
+                schedulesInput.value = JSON.stringify(schedules);
+            }
+            if (markDirty) {
+                isDirty = true;
+            }
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str || '';
+            return div.innerHTML;
+        }
+
+        function renderSchedules() {
+            if (!schedulesListEl) return;
+            if (schedules.length === 0) {
+                schedulesListEl.innerHTML = `
+                    <div class="text-center py-4 px-3 rounded-4 border border-dashed bg-light text-muted">
+                        <i class="bi bi-calendar-x fs-4 d-block mb-1"></i>
+                        <div>Nog geen thema's ingepland. Klik op <strong>Planning toevoegen</strong> om bijvoorbeeld het Kerstmis-thema jaarlijks in te plannen.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            schedulesListEl.innerHTML = schedules.map((s, idx) => {
+                const theme = themeMap.get(s.themeId);
+                const themeLabel = theme ? `${theme.emoji ? theme.emoji + ' ' : ''}${theme.name}` : s.themeId;
+                const activeNow = isScheduleActiveToday(s);
+                return `
+                    <div class="theme-schedule-item d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-2 ${s.enabled ? '' : 'is-disabled'}">
+                        <div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="fw-bold">${escapeHtml(themeLabel)}</span>
+                                ${s.note ? `<span class="text-muted small">&bull; ${escapeHtml(s.note)}</span>` : ''}
+                                ${s.repeatYearly
+                                    ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill"><i class="bi bi-arrow-repeat me-1"></i>Elk jaar</span>'
+                                    : '<span class="badge bg-secondary-subtle text-secondary-emphasis border rounded-pill">Eenmalig</span>'
+                                }
+                                ${activeNow
+                                    ? '<span class="badge bg-success rounded-pill"><i class="bi bi-check-circle-fill me-1"></i>Actief vandaag</span>'
+                                    : (s.enabled ? '' : '<span class="badge bg-secondary rounded-pill">Uitgeschakeld</span>')
+                                }
+                            </div>
+                            <div class="small text-muted">
+                                <i class="bi bi-calendar-range me-1"></i>${escapeHtml(formatPeriod(s))}
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                            <div class="form-check form-switch mb-0 me-1" title="Planning in- of uitschakelen">
+                                <input class="form-check-input sched-toggle-btn" type="checkbox" data-index="${idx}" ${s.enabled ? 'checked' : ''} aria-label="Planning in- of uitschakelen">
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 sched-edit-btn" data-index="${idx}">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 sched-delete-btn" data-index="${idx}">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            schedulesListEl.querySelectorAll('.sched-toggle-btn').forEach(btn => {
+                btn.addEventListener('change', (e) => {
+                    const i = parseInt(e.target.dataset.index, 10);
+                    if (schedules[i]) {
+                        schedules[i].enabled = e.target.checked;
+                        syncSchedulesInput(true);
+                        renderSchedules();
+                    }
+                });
+            });
+
+            schedulesListEl.querySelectorAll('.sched-edit-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const i = parseInt(btn.dataset.index, 10);
+                    if (schedules[i]) openScheduleEditor(schedules[i]);
+                });
+            });
+
+            schedulesListEl.querySelectorAll('.sched-delete-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const i = parseInt(btn.dataset.index, 10);
+                    schedules.splice(i, 1);
+                    syncSchedulesInput(true);
+                    renderSchedules();
+                });
+            });
+        }
+
+        function applyThemeDefaultsToEditor(themeId) {
+            const theme = themeMap.get(themeId);
+            const def = theme && theme.defaultSchedule ? theme.defaultSchedule : { startMonth: 12, startDay: 1, endMonth: 1, endDay: 6, repeatYearly: true, note: '' };
+            schedRepeatYearly.checked = def.repeatYearly !== false;
+            schedStartMonth.value = String(def.startMonth || 12);
+            populateDaySelect(schedStartDay, def.startMonth || 12, def.startDay || 1);
+            schedEndMonth.value = String(def.endMonth || 1);
+            populateDaySelect(schedEndDay, def.endMonth || 1, def.endDay || 6);
+            schedNote.value = def.note || '';
+            const nowYear = new Date().getFullYear();
+            const pad2 = n => String(n).padStart(2, '0');
+            const endYear = (def.startMonth > def.endMonth) ? nowYear + 1 : nowYear;
+            schedStartDate.value = `${nowYear}-${pad2(def.startMonth || 12)}-${pad2(def.startDay || 1)}`;
+            schedEndDate.value = `${endYear}-${pad2(def.endMonth || 1)}-${pad2(def.endDay || 6)}`;
+            toggleRepeatFields();
+        }
+
+        function openScheduleEditor(existing) {
+            if (!scheduleEditorBox) return;
+            scheduleEditorError.classList.add('d-none');
+            scheduleEditorError.textContent = '';
+
+            if (existing) {
+                scheduleEditorTitle.textContent = 'Planning bewerken';
+                schedEditId.value = existing.id;
+                schedThemeId.value = existing.themeId;
+                schedNote.value = existing.note || '';
+                schedRepeatYearly.checked = Boolean(existing.repeatYearly);
+                schedStartMonth.value = String(existing.startMonth || 12);
+                populateDaySelect(schedStartDay, existing.startMonth || 12, existing.startDay || 1);
+                schedEndMonth.value = String(existing.endMonth || 1);
+                populateDaySelect(schedEndDay, existing.endMonth || 1, existing.endDay || 6);
+                if (existing.startDate) schedStartDate.value = existing.startDate;
+                if (existing.endDate) schedEndDate.value = existing.endDate;
+                toggleRepeatFields();
+            } else {
+                scheduleEditorTitle.textContent = 'Nieuwe thema-planning';
+                schedEditId.value = '';
+                const firstThemeId = availableThemesData[0] ? availableThemesData[0].id : 'christmas';
+                schedThemeId.value = firstThemeId;
+                applyThemeDefaultsToEditor(firstThemeId);
+            }
+
+            scheduleEditorBox.classList.remove('d-none');
+            scheduleEditorBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function closeScheduleEditor() {
+            if (scheduleEditorBox) scheduleEditorBox.classList.add('d-none');
+        }
+
+        if (schedThemeId) {
+            schedThemeId.addEventListener('change', () => {
+                if (!schedEditId.value) {
+                    applyThemeDefaultsToEditor(schedThemeId.value);
+                }
+            });
+        }
+
+        if (btnShowAddSchedule) btnShowAddSchedule.addEventListener('click', () => openScheduleEditor(null));
+        if (btnCancelScheduleEdit) btnCancelScheduleEdit.addEventListener('click', closeScheduleEditor);
+        if (btnCancelScheduleEdit2) btnCancelScheduleEdit2.addEventListener('click', closeScheduleEditor);
+
+        if (btnSaveSchedule) {
+            btnSaveSchedule.addEventListener('click', () => {
+                scheduleEditorError.classList.add('d-none');
+                const themeId = schedThemeId.value;
+                const repeatYearly = schedRepeatYearly.checked;
+                const note = (schedNote.value || '').trim();
+
+                let entry;
+                if (repeatYearly) {
+                    const startMonth = parseInt(schedStartMonth.value, 10);
+                    const startDay = parseInt(schedStartDay.value, 10);
+                    const endMonth = parseInt(schedEndMonth.value, 10);
+                    const endDay = parseInt(schedEndDay.value, 10);
+                    entry = {
+                        id: schedEditId.value || ('sched_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+                        themeId,
+                        enabled: true,
+                        repeatYearly: true,
+                        startMonth,
+                        startDay,
+                        endMonth,
+                        endDay,
+                        startDate: null,
+                        endDate: null,
+                        note
+                    };
+                } else {
+                    const startDate = schedStartDate.value;
+                    const endDate = schedEndDate.value;
+                    if (!startDate || !endDate) {
+                        scheduleEditorError.textContent = 'Vul zowel een startdatum als een einddatum in.';
+                        scheduleEditorError.classList.remove('d-none');
+                        return;
+                    }
+                    if (startDate > endDate) {
+                        scheduleEditorError.textContent = 'De einddatum moet op of na de startdatum liggen.';
+                        scheduleEditorError.classList.remove('d-none');
+                        return;
+                    }
+                    const [, sm, sd] = startDate.split('-').map(Number);
+                    const [, em, ed] = endDate.split('-').map(Number);
+                    entry = {
+                        id: schedEditId.value || ('sched_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+                        themeId,
+                        enabled: true,
+                        repeatYearly: false,
+                        startMonth: sm,
+                        startDay: sd,
+                        endMonth: em,
+                        endDay: ed,
+                        startDate,
+                        endDate,
+                        note
+                    };
+                }
+
+                const existingIdx = schedules.findIndex(s => s.id === entry.id);
+                if (existingIdx >= 0) {
+                    entry.enabled = schedules[existingIdx].enabled;
+                    schedules[existingIdx] = entry;
+                } else {
+                    schedules.push(entry);
+                }
+
+                syncSchedulesInput(true);
+                renderSchedules();
+                closeScheduleEditor();
+            });
+        }
+
+        renderSchedules();
 
         // Intercept navigation
         window.addEventListener('beforeunload', (e) => {

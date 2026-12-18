@@ -12,6 +12,7 @@ const ImageCleanupService = require('../services/ImageCleanupService');
 const { sendMail } = require('../config/mailer');
 
 const SettingsService = require('../services/SettingsService');
+const ThemeService = require('../services/ThemeService');
 const PrivacyNoticeService = require('../services/PrivacyNoticeService');
 
 const DEFAULT_REGISTER_FORM_CONFIG = {
@@ -128,16 +129,29 @@ exports.togglePage = async (req, res) => {
 };
 
 exports.getSettings = async (req, res) => {
+    const schedules = ThemeService.getSchedules().map(s => ({
+        ...s,
+        formattedPeriod: ThemeService.formatSchedulePeriod(s),
+        isActiveToday: ThemeService.isScheduleActiveOnDate(s)
+    }));
     res.render('admin/settings', { 
         title: 'Site Instellingen', 
         user: req.user,
         settings: SettingsService.getAll(),
-        privacyNotice: PrivacyNoticeService.getInfo()
+        privacyNotice: PrivacyNoticeService.getInfo(),
+        themes: ThemeService.getAvailableThemes(),
+        themeSchedules: schedules,
+        effectiveThemeInfo: ThemeService.getActiveThemeInfo(null),
+        previewThemeInfo: ThemeService.getActiveThemeInfo(req)
     });
 };
 
 exports.postSettings = async (req, res) => {
     try {
+        const requestedThemeMode = typeof req.body.theme_mode === 'string' ? req.body.theme_mode.trim() : 'auto';
+        const themeMode = ThemeService.isValidMode(requestedThemeMode) ? requestedThemeMode : 'auto';
+        const normalizedSchedules = ThemeService.normalizeSchedules(req.body.theme_schedules || '[]');
+
         const settings = {
             disable_contact_form: req.body.disable_contact_form === 'on',
             show_games_to_all: req.body.show_games_to_all === 'on',
@@ -151,6 +165,8 @@ exports.postSettings = async (req, res) => {
             theme_color_neutral: req.body.theme_color_neutral,
             theme_color_bg: req.body.theme_color_bg,
             theme_color_text: req.body.theme_color_text,
+            theme_mode: themeMode,
+            theme_schedules: JSON.stringify(normalizedSchedules),
             first_login_message: req.body.first_login_message || ''
         };
 

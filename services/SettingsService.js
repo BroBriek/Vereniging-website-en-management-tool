@@ -22,7 +22,11 @@ class SettingsService {
             theme_color_accent: { default: '#f2a900' },    // --chiro-yellow
             theme_color_neutral: { default: '#724c2a' },   // --chiro-brown
             theme_color_bg: { default: '#fdfbf7' },        // --bg-color
-            theme_color_text: { default: '#333333' }       // --text-color
+            theme_color_text: { default: '#333333' },      // --text-color
+
+            // Visual Themes & Scheduling
+            theme_mode: { default: 'auto' },               // 'auto', 'off', or registered theme id
+            theme_schedules: { default: '[]' }             // JSON array of scheduled theme periods
         };
 
         // Pre-initialize with defaults
